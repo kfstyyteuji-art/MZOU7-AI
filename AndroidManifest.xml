@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.teuji.mzou7agent"
+    android:versionCode="30"
+    android:versionName="30.0">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- v14 named assistant: call a contact / set alarm by name -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v12: answer/end calls officially + loud-speaker routing so
+         spoken replies are heard in calls/games (no injection). -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- v16: QUERY_ALL_PACKAGES removed (Play Protect risk flag);
+         launcher <queries> below cover app discovery. -->
+    <!-- v7: install APKs only after user approval + file check -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- v16: Shizuku API permission removed (unused; status/open
+         only, no privileged API calls). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Package visibility (Android 11+): find launchable apps by name -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.instagram.android" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.snapchat.android" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.discord" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.lemon.lvoverseas" />
+        <package android:name="com.canva.editor" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.thunderdog.challegram" />
+        <package android:name="com.facebook.lite" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.pinterest" />
+        <package android:name="com.reddit.frontpage" />
+        <package android:name="com.zoom.videomeetings" />
+        <package android:name="ai.leonardo.leonardo" />
+        <package android:name="ai.meshy.app" />
+        <package android:name="com.base44.android" />
+        <package android:name="com.camerasideas.trimmer" />
+        <package android:name="com.figma.mirror" />
+        <package android:name="com.foxdebug.acode" />
+        <package android:name="com.foxdebug.acodefree" />
+        <package android:name="com.frontrow.vlog" />
+        <package android:name="com.github.android" />
+        <package android:name="com.google.android.apps.docs.editors.docs" />
+        <package android:name="com.google.android.apps.docs.editors.slides" />
+        <package android:name="com.mojang.minecraftpe" />
+        <package android:name="com.replit.app" />
+        <package android:name="com.roblox.client" />
+        <package android:name="com.suno.android" />
+        <package android:name="com.tinkercad.www.twa" />
+        <package android:name="dev.lovable.build" />
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="org.godotengine.editor.v4" />
+        <!-- v11: QUERY_ALL_PACKAGES (above) + launcher queries let the
+             agent resolve any installed app by Arabic/English name;
+             explicit packages cover common apps even if the broad
+             permission is restricted by the ROM. -->
+    </queries>
+
+    <!-- Wide device support: phones, tablets, foldables, all densities.
+         minSdk 26 = Android 8.0+ (accessibility gestures/foreground
+         services need it); no native libraries, one universal APK. -->
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true"
+        android:anyDensity="true" />
+
+    <application
+        android:resizeableActivity="true"
+        android:label="MZOU/7 AI"
+        android:icon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:allowBackup="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- v15: share an image/video to MZOU/7 AI for analysis -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- v15: full phone-style settings (MASS) -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- v19: real local account sign-in -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- v15: quick-settings tile to launch the platform -->
+        <service
+            android:name=".MassTileService"
+            android:exported="true"
+            android:label="MZOU/7 AI"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- In-app voice listening screen (v21): fox speaker,
+             AudioRecord inside the app, never Google's recognizer. -->
+        <activity
+            android:name=".VoiceActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+
+
+        <!-- v7 optional notification reading; user grants in system
+             settings, data stays on device. -->
+        <service
+            android:name=".NotificationReaderService"
+            android:exported="true"
+            android:label="MZOU/7 AI — قراءة الإشعارات"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- v14 durable work resume after reboot/update -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".ResumeJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- v14 tiny wake-name listener: engine stays asleep,
+             only the enrolled name is listened for locally -->
+        <service
+            android:name=".WakeListenerService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".FloatingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-requested floating assistant bubble, command panel and agent status overlay" />
+        </service>
+
+        <service
+            android:name=".AgentAccessibilityService"
+            android:exported="true"
+            android:label="MZOU/7 AI Agent"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
+
+        <!-- v18: MASS keyboard (official IME). The agent types and
+             presses keys inside apps through it; user keystrokes
+             are never recorded or sent. -->
+        <service
+            android:name=".MassKeyboardService"
+            android:exported="true"
+            android:label="لوحة مفاتيح MASS"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+        <!-- v27 scheduled licensed publish + private file
+             provider serving only the publish folder -->
+        <receiver
+            android:name=".PublishReceiver"
+            android:exported="false" />
+
+        <provider
+            android:name=".ShareFileProvider"
+            android:authorities="com.teuji.mzou7agent.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

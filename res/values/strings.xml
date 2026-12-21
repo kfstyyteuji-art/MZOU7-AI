@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MZOU/7 AI</string>
+    <string name="accessibility_description">ينفّذ MZOU/7 AI الأوامر التي تكتبها أو تقولها داخل التطبيقات الأخرى: فتح التطبيقات، الضغط على العناصر، الكتابة والتمرير. يطلب موافقتك قبل الأفعال الحساسة، ولا يقرأ كلمات المرور ولا يجمع أي بيانات.</string>
+</resources>

@@ -36,6 +36,68 @@ final class ProviderRouter {
     static final String LLM7 = "llm7";
     static final String POLLINATIONS = "pollinations";
     static final String GEMINI = "gemini";
+    // v31 keyed free tiers (user's own optional keys, on-device only).
+    static final String GROQ = "groq";
+    static final String OPENROUTER = "openrouter";
+    static final String CLOUDFLARE = "cloudflare";
+    static final String NVIDIA = "nvidia";
+    static final String CEREBRAS = "cerebras";
+    static final String SILICONFLOW = "siliconflow";
+    static final String MISTRAL = "mistral";
+    static final String COHERE = "cohere";
+    static final String[] KEYED_PROVIDERS = {GROQ, CEREBRAS,
+            OPENROUTER, NVIDIA, SILICONFLOW, CLOUDFLARE, MISTRAL,
+            COHERE};
+    static boolean isKeyed(String p) {
+        for (String k : KEYED_PROVIDERS) if (k.equals(p)) return true;
+        return false;
+    }
+    static String keyedLabel(String p) {
+        if (GROQ.equals(p)) return "Groq المجاني";
+        if (CEREBRAS.equals(p)) return "Cerebras المجاني";
+        if (OPENROUTER.equals(p)) return "OpenRouter المجاني";
+        if (NVIDIA.equals(p)) return "NVIDIA المجاني";
+        if (SILICONFLOW.equals(p)) return "SiliconFlow المجاني";
+        if (CLOUDFLARE.equals(p)) return "Cloudflare المجاني";
+        if (MISTRAL.equals(p)) return "Mistral";
+        if (COHERE.equals(p)) return "Cohere التجريبي";
+        return p;
+    }
+    /** Ranked models per keyed provider and task kind. */
+    static String[] keyedModels(String p, int taskKind, boolean vision) {
+        boolean code = taskKind == PlatformBrain.TASK_CODE;
+        if (GROQ.equals(p)) return vision
+            ? new String[]{"meta-llama/llama-4-scout-17b-16e-instruct"}
+            : code ? new String[]{"openai/gpt-oss-120b",
+                    "llama-3.3-70b-versatile"}
+            : new String[]{"llama-3.3-70b-versatile",
+                    "openai/gpt-oss-120b"};
+        if (CEREBRAS.equals(p)) return vision ? new String[0]
+            : new String[]{"gpt-oss-120b", "llama-3.3-70b"};
+        if (OPENROUTER.equals(p)) return vision
+            ? new String[]{"google/gemma-4-31b-it:free",
+                    "openrouter/free"}
+            : new String[]{"openrouter/free"};
+        if (NVIDIA.equals(p)) return vision
+            ? new String[]{"meta/llama-3.2-90b-vision-instruct"}
+            : new String[]{"meta/llama-3.3-70b-instruct",
+                    "nvidia/nemotron-3-ultra-550b-a55b"};
+        if (SILICONFLOW.equals(p)) return vision ? new String[0]
+            : new String[]{"Qwen/Qwen2.5-7B-Instruct",
+                    "deepseek-ai/DeepSeek-V3"};
+        if (CLOUDFLARE.equals(p)) return vision
+            ? new String[]{"@cf/meta/llama-3.2-11b-vision-instruct"}
+            : new String[]{"@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                    "@cf/meta/llama-3.1-8b-instruct"};
+        if (MISTRAL.equals(p)) return vision
+            ? new String[]{"pixtral-12b-2409"}
+            : code ? new String[]{"codestral-latest",
+                    "mistral-small-latest"}
+            : new String[]{"mistral-small-latest"};
+        if (COHERE.equals(p)) return vision ? new String[0]
+            : new String[]{"command-a-03-2025"};
+        return new String[0];
+    }
 
     // Ranked known free models (discovery can refresh Kilo/OVH).
     static final String[] KILO_TEXT_MODELS = {
@@ -91,6 +153,7 @@ final class ProviderRouter {
             if (POLLINATIONS.equals(provider)) {
                 return "Pollinations المجاني";
             }
+            if (isKeyed(provider)) return keyedLabel(provider);
             return "Gemini (مفتاحك)";
         }
     }
@@ -146,6 +209,38 @@ final class ProviderRouter {
             out.add(new Attempt(POLLINATIONS, false,
                     POLLINATIONS_MODEL));
         }
+        if (hasGeminiKey) out.add(new Attempt(GEMINI, hasScreenshot));
+        return out;
+    }
+
+    /**
+     * v31 full chain: keyless free first (unchanged), then every
+     * keyed free tier the user saved a key for, Gemini last.
+     * Providers in cooldown (recent 429/backoff) are skipped.
+     */
+    static List<Attempt> attempts(String mode, boolean hasScreenshot,
+                                  boolean hasGeminiKey,
+                                  java.util.Set<String> keyedAvailable,
+                                  java.util.Set<String> cooldown,
+                                  int taskKind) {
+        List<Attempt> out = attempts(mode, hasScreenshot, false);
+        if (!MODE_AUTO.equals(mode)) {
+            if (hasGeminiKey && MODE_GEMINI.equals(mode)) return out;
+            return out;
+        }
+        // Insert keyed attempts before the final Gemini slot.
+        List<Attempt> keyed = new ArrayList<Attempt>();
+        if (keyedAvailable != null) {
+            for (String p : KEYED_PROVIDERS) {
+                if (!keyedAvailable.contains(p)) continue;
+                if (cooldown != null && cooldown.contains(p)) continue;
+                String[] models = keyedModels(p, taskKind, hasScreenshot);
+                for (int i = 0; i < models.length && i < 2; i++) {
+                    keyed.add(new Attempt(p, hasScreenshot, models[i]));
+                }
+            }
+        }
+        out.addAll(keyed);
         if (hasGeminiKey) out.add(new Attempt(GEMINI, hasScreenshot));
         return out;
     }
@@ -290,6 +385,9 @@ final class ProviderRouter {
         }
         if (POLLINATIONS.equals(provider) && !vision) {
             return new String[]{POLLINATIONS_MODEL};
+        }
+        if (isKeyed(provider)) {
+            return keyedModels(provider, PlatformBrain.TASK_CHAT, vision);
         }
         return new String[0];
     }

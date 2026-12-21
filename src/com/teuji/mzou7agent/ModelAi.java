@@ -59,12 +59,28 @@ final class ModelAi {
                     + "الشاشة الرئيسية ووافق، أو اختر Gemini بمفتاحك.";
             return out;
         }
+        // v31 platform brain: one strict MASS layer over every
+        // model, plus a 24h cache for repeated identical chat asks.
+        system = PlatformBrain.wrapSystem(system, user);
+        String cacheKey = PlatformBrain.cacheKey(user);
+        String cached = SecureKeyStore.cachedReply(context, cacheKey);
+        if (!cached.isEmpty()) {
+            out.text = cached;
+            out.streamed = false;
+            if (listener != null) listener.onChunk(cached);
+            return out;
+        }
+        int taskKind = PlatformBrain.taskKind(user, false);
+        java.util.Set<String> keyed =
+                SecureKeyStore.keyedProviders(context);
         // v28 Lover Up always on, picks the path itself
         // from the task and works with the free providers.
         List<ProviderRouter.Attempt> attempts =
                 LoverUp.orderAttempts(
                         ProviderRouter.attempts(mode, false,
-                                hasKey),
+                                hasKey, keyed,
+                                SecureKeyStore.cooldownProviders(context),
+                                taskKind),
                         LoverUp.autoMode(user));
         String lastError = "";
         java.util.Set<String> rateLimited =
@@ -125,6 +141,10 @@ final class ModelAi {
                     if (listener != null) {
                         listener.onStage("بكتب الرد هلا…");
                     }
+                    String providerKey = ProviderRouter.isKeyed(
+                            attempt.provider)
+                            ? SecureKeyStore.loadProviderKey(context,
+                                    attempt.provider) : "";
                     try {
                         if (ProviderRouter.POLLINATIONS.equals(
                                 attempt.provider)) {
@@ -134,7 +154,8 @@ final class ModelAi {
                                     user, null, 1500, 0.4, false);
                         } else {
                         reply = OpenAiClient.generateStream(attempt.provider,
-                                model, system, user, 6000, 0.4, chunks);
+                                model, system, user, 6000, 0.4, chunks,
+                                providerKey);
                         }
                     } catch (OpenAiClient.AiException e) {
                         // 429/5xx: go straight to the next provider;
@@ -150,13 +171,27 @@ final class ModelAi {
                             listener.onStage("بجرّب طريقاً ثانياً…");
                         }
                         reply = OpenAiClient.generate(attempt.provider, model,
-                                system, user, null, 6000, 0.4, false);
+                                system, user, null, 6000, 0.4, false,
+                                45000, providerKey);
                     }
                 }
                 if (reply == null || reply.trim().isEmpty()) {
                     throw new OpenAiClient.AiException(
                             attempt.label() + " رد فاضياً.", 0, -1, true);
                 }
+                // v31 quality gate: a reply that leaks a model name
+                // or claims fake success is retried on the next
+                // provider instead of being shown as-is.
+                String problem = PlatformBrain.replyProblem(reply, user);
+                if (!problem.isEmpty() && !gotChunk[0]) {
+                    throw new OpenAiClient.AiException(
+                            "رد مخالف (" + problem + ")، بجرّب غيره.",
+                            0, -1, true);
+                }
+                SecureKeyStore.recordProviderResult(context,
+                        attempt.provider, true,
+                        System.currentTimeMillis() - started, false);
+                SecureKeyStore.saveCachedReply(context, cacheKey, reply);
                 out.text = reply;
                 out.providerLabel = attempt.label();
                 out.model = model;
@@ -164,6 +199,10 @@ final class ModelAi {
                 out.streamed = streamed;
                 return out;
             } catch (OpenAiClient.AiException e) {
+                SecureKeyStore.recordProviderResult(context,
+                        attempt.provider, false,
+                        System.currentTimeMillis() - started,
+                        e.httpCode == 429 || e.httpCode == 402);
                 if (e.httpCode == 429 || e.httpCode == 402) {
                     rateLimited.add(attempt.provider);
                 }

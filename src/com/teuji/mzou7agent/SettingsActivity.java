@@ -1632,6 +1632,56 @@ public class SettingsActivity extends Activity {
                     }
                 });
 
+        // v31 optional free-tier keys: stored encrypted on this
+        // phone only, never shown again. Empty value clears a key.
+        addNote(body,
+                "مفاتيح مجانية اختيارية: إذا عندك مفتاح من أي مزود "
+                        + "حطه هون وبيصير بديلاً إضافياً بعد المسارات "
+                        + "بدون مفتاح. بينحفظ مشفّراً على هاتفك بس. "
+                        + "Cloudflare: اكتب accountId|token.",
+                "Optional free-tier keys: add any provider key and "
+                        + "it becomes an extra fallback after the "
+                        + "keyless paths. Stored encrypted on this "
+                        + "phone only. Cloudflare: accountId|token.");
+        for (final String provider : ProviderRouter.KEYED_PROVIDERS) {
+            final String label = ProviderRouter.keyedLabel(provider);
+            boolean saved = SecureKeyStore.hasProviderKey(this, provider);
+            addEdit(body, "مفتاح " + label + (saved ? " (محفوظ)" : ""),
+                    label + " key" + (saved ? " (saved)" : ""),
+                    "الصق المفتاح، أو اتركه فارغاً للحذف",
+                    "Paste the key, or leave empty to clear",
+                    "", false, "حفظ المفتاح", "Save key",
+                    new StringSetter() {
+                        @Override public void set(String value) {
+                            try {
+                                if (value == null
+                                        || value.trim().isEmpty()) {
+                                    SecureKeyStore.clearProviderKey(
+                                            SettingsActivity.this,
+                                            provider);
+                                    note(t("انحذف مفتاح " + label + ".",
+                                            label + " key cleared."),
+                                            false);
+                                } else {
+                                    SecureKeyStore.saveProviderKey(
+                                            SettingsActivity.this,
+                                            provider, value);
+                                    note(t("انحفظ مفتاح " + label
+                                                    + " مشفّراً.",
+                                            label + " key saved "
+                                                    + "encrypted."),
+                                            false);
+                                }
+                            } catch (Exception e) {
+                                note(t("ما قدرت أحفظ المفتاح.",
+                                        "Could not save the key."),
+                                        true);
+                            }
+                            onResume();
+                        }
+                    });
+        }
+
         addAction(body, "إدخال/تغيير مفتاح Gemini (الشاشة الرئيسية)",
                 "Add/change Gemini key (main screen)", false,
                 new Runnable() {

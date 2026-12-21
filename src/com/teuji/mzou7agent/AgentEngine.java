@@ -1310,7 +1310,10 @@ final class AgentEngine {
         PlanResult out = new PlanResult();
         boolean hasKey = geminiKey != null && !geminiKey.isEmpty();
         List<ProviderRouter.Attempt> attempts = ProviderRouter.attempts(
-                mode, screenshot != null, hasKey);
+                mode, screenshot != null, hasKey,
+                SecureKeyStore.keyedProviders(context),
+                SecureKeyStore.cooldownProviders(context),
+                PlatformBrain.taskKind(prompt, screenshot != null));
         String lastError = "";
         java.util.Set<String> rateLimited =
                 new java.util.HashSet<String>();
@@ -1353,11 +1356,16 @@ final class AgentEngine {
                             || model.contains("intellect")
                             || model.contains("flint") ? 1600 : 700;
                     reply = OpenAiClient.generate(attempt.provider, model,
-                            SYSTEM_PROMPT, prompt,
+                            PlatformBrain.wrapSystem(SYSTEM_PROMPT,
+                                    prompt), prompt,
                             attempt.withScreenshot ? screenshot : null,
                             maxTokens, 0.1, true,
                             ProviderRouter.POLLINATIONS.equals(
-                                    attempt.provider) ? 20000 : 30000);
+                                    attempt.provider) ? 20000 : 30000,
+                            ProviderRouter.isKeyed(attempt.provider)
+                                    ? SecureKeyStore.loadProviderKey(
+                                            context, attempt.provider)
+                                    : "");
                 }
                 double seconds =
                         (System.currentTimeMillis() - startedAt) / 1000.0;

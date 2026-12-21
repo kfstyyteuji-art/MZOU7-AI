@@ -32,6 +32,26 @@ final class OpenAiClient {
     static final String LLM7_MODELS = "https://api.llm7.io/v1/models";
     static final String POLLINATIONS_CHAT =
             "https://text.pollinations.ai/openai";
+    // v31 keyed free tiers, all OpenAI-compatible chat endpoints.
+    static final String GROQ_CHAT =
+            "https://api.groq.com/openai/v1/chat/completions";
+    static final String OPENROUTER_CHAT =
+            "https://openrouter.ai/api/v1/chat/completions";
+    static final String NVIDIA_CHAT =
+            "https://integrate.api.nvidia.com/v1/chat/completions";
+    static final String CEREBRAS_CHAT =
+            "https://api.cerebras.ai/v1/chat/completions";
+    static final String SILICONFLOW_CHAT =
+            "https://api.siliconflow.com/v1/chat/completions";
+    static final String MISTRAL_CHAT =
+            "https://api.mistral.ai/v1/chat/completions";
+    static final String COHERE_CHAT =
+            "https://api.cohere.ai/compatibility/v1/chat/completions";
+    // Cloudflare needs the account id: key stored as accountId|token.
+    static String cloudflareChat(String accountId) {
+        return "https://api.cloudflare.com/client/v4/accounts/"
+                + accountId + "/ai/v1/chat/completions";
+    }
     private static volatile long lastPollinationsAt = 0;
 
     static final class AiException extends Exception {
@@ -59,6 +79,30 @@ final class OpenAiClient {
     private OpenAiClient() {}
 
     static String chatUrl(String provider) {
+        return chatUrl(provider, "");
+    }
+
+    static String chatUrl(String provider, String apiKey) {
+        if (ProviderRouter.GROQ.equals(provider)) return GROQ_CHAT;
+        if (ProviderRouter.OPENROUTER.equals(provider)) {
+            return OPENROUTER_CHAT;
+        }
+        if (ProviderRouter.NVIDIA.equals(provider)) return NVIDIA_CHAT;
+        if (ProviderRouter.CEREBRAS.equals(provider)) {
+            return CEREBRAS_CHAT;
+        }
+        if (ProviderRouter.SILICONFLOW.equals(provider)) {
+            return SILICONFLOW_CHAT;
+        }
+        if (ProviderRouter.MISTRAL.equals(provider)) return MISTRAL_CHAT;
+        if (ProviderRouter.COHERE.equals(provider)) return COHERE_CHAT;
+        if (ProviderRouter.CLOUDFLARE.equals(provider)) {
+            String account = "";
+            if (apiKey != null && apiKey.contains("|")) {
+                account = apiKey.substring(0, apiKey.indexOf('|')).trim();
+            }
+            return cloudflareChat(account);
+        }
         if (ProviderRouter.KILO.equals(provider)) return KILO_CHAT;
         if (ProviderRouter.LLM7.equals(provider)) return LLM7_CHAT;
         if (ProviderRouter.POLLINATIONS.equals(provider)) {
@@ -179,14 +223,25 @@ final class OpenAiClient {
                            String jpegBase64, int maxTokens,
                            double temperature, boolean jsonFormat,
                            int readTimeoutMs) throws AiException {
+        return generate(provider, model, systemInstruction, userText,
+                jpegBase64, maxTokens, temperature, jsonFormat,
+                readTimeoutMs, "");
+    }
+
+    static String generate(String provider, String model,
+                           String systemInstruction, String userText,
+                           String jpegBase64, int maxTokens,
+                           double temperature, boolean jsonFormat,
+                           int readTimeoutMs, String apiKey)
+            throws AiException {
         cancelRequested = false;
         respectPollinationsSpacing(provider);
-        String url = chatUrl(provider);
+        String url = chatUrl(provider, apiKey);
         try {
             return extractContent(http("POST", url,
                     payload(model, systemInstruction, userText, jpegBase64,
                             jsonFormat, maxTokens, temperature, false),
-                    provider, readTimeoutMs), provider);
+                    provider, readTimeoutMs, apiKey), provider);
         } catch (AiException e) {
             // Some free routes reject response_format; retry once without.
             // Never retry after a user stop.
@@ -197,7 +252,7 @@ final class OpenAiClient {
                         payload(model, systemInstruction, userText,
                                 jpegBase64, false, maxTokens, temperature,
                                 false),
-                        provider, readTimeoutMs), provider);
+                        provider, readTimeoutMs, apiKey), provider);
             }
             throw e;
         }
@@ -217,9 +272,18 @@ final class OpenAiClient {
                                  String systemInstruction, String userText,
                                  int maxTokens, double temperature,
                                  ChunkListener listener) throws AiException {
+        return generateStream(provider, model, systemInstruction,
+                userText, maxTokens, temperature, listener, "");
+    }
+
+    static String generateStream(String provider, String model,
+                                 String systemInstruction, String userText,
+                                 int maxTokens, double temperature,
+                                 ChunkListener listener, String apiKey)
+            throws AiException {
         cancelRequested = false;
         respectPollinationsSpacing(provider);
-        String url = chatUrl(provider);
+        String url = chatUrl(provider, apiKey);
         HttpURLConnection conn = null;
         long deadline = System.currentTimeMillis() + 240000;
         try {
@@ -234,6 +298,14 @@ final class OpenAiClient {
             if (ProviderRouter.LLM7.equals(provider)) {
                 // Documented dummy token for LLM7's free turbo tier.
                 conn.setRequestProperty("Authorization", "Bearer unused");
+            } else if (apiKey != null && !apiKey.trim().isEmpty()) {
+                String token = apiKey.trim();
+                if (ProviderRouter.CLOUDFLARE.equals(provider)
+                        && token.contains("|")) {
+                    token = token.substring(token.indexOf('|') + 1).trim();
+                }
+                conn.setRequestProperty("Authorization",
+                        "Bearer " + token);
             }
             conn.setDoOutput(true);
             OutputStream out = conn.getOutputStream();
@@ -411,6 +483,9 @@ final class OpenAiClient {
     }
 
     static String providerLabel(String provider) {
+        if (ProviderRouter.isKeyed(provider)) {
+            return ProviderRouter.keyedLabel(provider);
+        }
         if (ProviderRouter.KILO.equals(provider)) return "Kilo المجاني";
         if (ProviderRouter.LLM7.equals(provider)) return "LLM7 المجاني";
         if (ProviderRouter.POLLINATIONS.equals(provider)) {
@@ -426,6 +501,13 @@ final class OpenAiClient {
     private static String http(String method, String url, String payload,
                                String provider, int readTimeoutMs)
             throws AiException {
+        return http(method, url, payload, provider, readTimeoutMs, "");
+    }
+
+    private static String http(String method, String url, String payload,
+                               String provider, int readTimeoutMs,
+                               String apiKey)
+            throws AiException {
         checkCancelled();
         HttpURLConnection conn = null;
         try {
@@ -438,6 +520,14 @@ final class OpenAiClient {
             conn.setRequestProperty("X-Title", "MZOU7 AI");
             if (ProviderRouter.LLM7.equals(provider)) {
                 conn.setRequestProperty("Authorization", "Bearer unused");
+            } else if (apiKey != null && !apiKey.trim().isEmpty()) {
+                String token = apiKey.trim();
+                if (ProviderRouter.CLOUDFLARE.equals(provider)
+                        && token.contains("|")) {
+                    token = token.substring(token.indexOf('|') + 1).trim();
+                }
+                conn.setRequestProperty("Authorization",
+                        "Bearer " + token);
             }
             if (payload != null) {
                 conn.setDoOutput(true);

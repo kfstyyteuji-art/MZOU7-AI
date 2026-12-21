@@ -196,4 +196,131 @@ final class SecureKeyStore {
                 .build());
         return generator.generateKey();
     }
+
+    // ------------------------------------------------------------------
+    // v31: optional keys for keyed free tiers + health + reply cache.
+    // Same AndroidKeyStore AES-GCM as the Gemini key; values never
+    // leave the phone and are never shown after saving.
+    // ------------------------------------------------------------------
+
+    static void saveProviderKey(Context c, String provider, String key)
+            throws Exception {
+        if (key == null || key.trim().isEmpty()) {
+            throw new IllegalArgumentException("المفتاح فارغ.");
+        }
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+        prefs(c).edit()
+                .putString("pk_" + provider + "_iv",
+                        Base64.encodeToString(cipher.getIV(),
+                                Base64.NO_WRAP))
+                .putString("pk_" + provider + "_ct",
+                        Base64.encodeToString(cipher.doFinal(key.trim()
+                                .getBytes(StandardCharsets.UTF_8)),
+                                Base64.NO_WRAP))
+                .apply();
+    }
+
+    static String loadProviderKey(Context c, String provider) {
+        try {
+            String iv = prefs(c).getString("pk_" + provider + "_iv", null);
+            String ct = prefs(c).getString("pk_" + provider + "_ct", null);
+            if (iv == null || ct == null) return "";
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(),
+                    new GCMParameterSpec(128,
+                            Base64.decode(iv, Base64.NO_WRAP)));
+            return new String(cipher.doFinal(
+                    Base64.decode(ct, Base64.NO_WRAP)),
+                    StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    static boolean hasProviderKey(Context c, String provider) {
+        return !loadProviderKey(c, provider).isEmpty();
+    }
+
+    static void clearProviderKey(Context c, String provider) {
+        prefs(c).edit().remove("pk_" + provider + "_iv")
+                .remove("pk_" + provider + "_ct").apply();
+    }
+
+    static java.util.Set<String> keyedProviders(Context c) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        for (String p : ProviderRouter.KEYED_PROVIDERS) {
+            if (hasProviderKey(c, p)) out.add(p);
+        }
+        return out;
+    }
+
+    /** Record one attempt outcome; 429 sets an exponential cooldown. */
+    static void recordProviderResult(Context c, String provider,
+                                     boolean ok, long millis,
+                                     boolean rateLimited) {
+        SharedPreferences p = prefs(c);
+        int okCount = p.getInt("health_" + provider + "_ok", 0);
+        int failCount = p.getInt("health_" + provider + "_fail", 0);
+        long avg = p.getLong("health_" + provider + "_ms", 0);
+        SharedPreferences.Editor e = p.edit();
+        if (ok) {
+            e.putInt("health_" + provider + "_ok", okCount + 1);
+            e.putLong("health_" + provider + "_ms",
+                    avg == 0 ? millis : (avg * 3 + millis) / 4);
+            e.remove("health_" + provider + "_until");
+            e.remove("health_" + provider + "_strikes");
+        } else {
+            e.putInt("health_" + provider + "_fail", failCount + 1);
+            if (rateLimited) {
+                int strikes = p.getInt(
+                        "health_" + provider + "_strikes", 0) + 1;
+                long backoff = Math.min(3600_000L,
+                        60_000L << Math.min(5, strikes - 1));
+                e.putInt("health_" + provider + "_strikes", strikes);
+                e.putLong("health_" + provider + "_until",
+                        System.currentTimeMillis() + backoff);
+            }
+        }
+        e.apply();
+    }
+
+    static java.util.Set<String> cooldownProviders(Context c) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        long now = System.currentTimeMillis();
+        for (String p : ProviderRouter.KEYED_PROVIDERS) {
+            if (prefs(c).getLong("health_" + p + "_until", 0) > now) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /** Health score: success rate minus latency penalty. */
+    static double providerScore(Context c, String provider) {
+        int ok = prefs(c).getInt("health_" + provider + "_ok", 0);
+        int fail = prefs(c).getInt("health_" + provider + "_fail", 0);
+        long ms = prefs(c).getLong("health_" + provider + "_ms", 0);
+        if (ok + fail == 0) return 0.5;
+        double rate = (double) ok / (ok + fail);
+        return rate - Math.min(0.3, ms / 60000.0);
+    }
+
+    // Reply cache for repeated identical chat asks (24h, bounded).
+    static String cachedReply(Context c, String key) {
+        if (key == null || key.isEmpty()) return "";
+        long at = prefs(c).getLong(key + "_at", 0);
+        if (System.currentTimeMillis() - at > 24L * 3600 * 1000) {
+            return "";
+        }
+        return prefs(c).getString(key, "");
+    }
+
+    static void saveCachedReply(Context c, String key, String reply) {
+        if (key == null || key.isEmpty() || reply == null
+                || reply.length() > 4000) return;
+        prefs(c).edit().putString(key, reply)
+                .putLong(key + "_at", System.currentTimeMillis())
+                .apply();
+    }
 }

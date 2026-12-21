@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kfstyyteuji-art.github.io/MZOU7-AI/sitemap.xml
